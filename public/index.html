@@ -4,63 +4,366 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Account Monitor</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#e8edef;--panel:#f8fafb;--ink:#14232b;--mute:#667780;--line:#ccd5d9;
---on:#13946a;--drop:#d48a00;--off:#8795a0;--r:6px}
-@media(prefers-color-scheme:dark){:root{--bg:#0f171b;--panel:#172329;--ink:#e6eef1;--mute:#8aa0aa;--line:#2a3b43;--on:#35c795;--drop:#f0a81c;--off:#6f8794}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif}
-main{max-width:860px;margin:0 auto;padding:20px 14px 60px}
-header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
-h1{font-size:22px;margin:0}
-.sum{display:flex;gap:22px;margin:14px 0 6px}
-.sum b{font-size:30px;font-weight:700;display:block;line-height:1.1}
-.sum span{color:var(--mute);font-size:13px}
-.sum .on b{color:var(--on)}.sum .drop b{color:var(--drop)}.sum .off b{color:var(--off)}
-.map{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-top:16px;overflow:hidden}
-.map>h2{font-size:16px;margin:0;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.map small{color:var(--mute);font-weight:400}
-.items{padding:8px 14px;border-bottom:1px solid var(--line);color:var(--mute);font-size:13px}
-.items i{font-style:normal;color:var(--ink);margin-right:12px;white-space:nowrap}
-.acc{border-left:5px solid var(--off);border-bottom:1px solid var(--line);padding:10px 14px;cursor:pointer}
-.acc:last-child{border-bottom:0}
-.acc.online{border-left-color:var(--on)}.acc.dropped{border-left-color:var(--drop)}
-.top{display:flex;justify-content:space-between;gap:10px;align-items:center}
-.name{font-weight:500}
-.st{font-size:13px;font-weight:500}
-.online .st{color:var(--on)}.dropped .st{color:var(--drop)}.offline .st{color:var(--off)}
-.online .st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--on);margin-right:6px;animation:p 1.6s infinite}
-@keyframes p{50%{opacity:.25}}
-@media(prefers-reduced-motion:reduce){.online .st::before{animation:none}}
-.sub{color:var(--mute);font-size:13px}
-.det{display:none;margin-top:8px;font-size:13px}
-.acc.open .det{display:block}
-.det div{padding:2px 0}
-button{font:inherit;background:none;border:1px solid var(--line);color:var(--ink);border-radius:var(--r);padding:4px 10px;cursor:pointer}
-button:focus-visible,.acc:focus-visible,input:focus-visible{outline:2px solid var(--on);outline-offset:2px}
-.login{max-width:320px;margin:20vh auto;display:grid;gap:10px}
-input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--ink)}
-.empty{color:var(--mute);padding:40px 0;text-align:center}
+:root {
+  --bg: #0b1116;
+  --panel: #131c24;
+  --panel-2: #192530;
+  --ink: #eef4f8;
+  --mute: #8ba0b0;
+  --line: #243340;
+  --on: #22c55e;
+  --on-bg: rgba(34, 197, 94, 0.14);
+  --drop: #f59e0b;
+  --drop-bg: rgba(245, 158, 11, 0.14);
+  --off: #64748b;
+  --off-bg: rgba(100, 116, 139, 0.16);
+  --accent: #38bdf8;
+  --accent-bg: rgba(56, 189, 248, 0.14);
+  --danger: #ef4444;
+  --r: 12px;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+[data-theme="light"] {
+  --bg: #f1f5f9;
+  --panel: #ffffff;
+  --panel-2: #f8fafc;
+  --ink: #0f172a;
+  --mute: #64748b;
+  --line: #e2e8f0;
+  --on: #16a34a;
+  --on-bg: rgba(22, 163, 74, 0.12);
+  --drop: #d97706;
+  --drop-bg: rgba(217, 119, 6, 0.12);
+  --off: #64748b;
+  --off-bg: rgba(100, 116, 139, 0.12);
+  --accent: #0284c7;
+  --accent-bg: rgba(2, 132, 199, 0.1);
+  --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.55 "IBM Plex Sans Thai", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.mono { font-family: "JetBrains Mono", monospace; }
+main { max-width: 960px; margin: 0 auto; padding: 18px 14px 72px; }
+
+/* Header */
+header {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 18px;
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.logo {
+  width: 38px; height: 38px; border-radius: 10px;
+  background: linear-gradient(135deg, #22c55e, #0284c7);
+  display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px;
+  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.3);
+}
+h1 { font-size: 20px; margin: 0; line-height: 1.2; }
+.sync-sub { font-size: 12px; color: var(--mute); display: flex; align-items: center; gap: 6px; }
+.live-dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--on);
+  display: inline-block; animation: pulse 1.8s infinite;
+}
+@keyframes pulse { 50% { opacity: 0.25; } }
+.hdr-actions { display: flex; gap: 8px; align-items: center; }
+
+/* Buttons & Inputs */
+button {
+  font: inherit; background: var(--panel); border: 1px solid var(--line);
+  color: var(--ink); border-radius: 8px; padding: 6px 12px; cursor: pointer;
+  transition: 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+}
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button.danger { color: var(--danger); border-color: rgba(239, 68, 68, 0.35); }
+button.danger:hover { background: rgba(239, 68, 68, 0.12); }
+button.sm { padding: 3px 8px; font-size: 12px; border-radius: 6px; }
+input {
+  font: inherit; padding: 9px 12px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--panel); color: var(--ink); outline: none;
+}
+input:focus { border-color: var(--accent); }
+
+/* Summary Grid */
+.sum-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px;
+}
+@media (max-width: 640px) { .sum-grid { grid-template-columns: repeat(2, 1fr); } }
+.stat-card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
+  padding: 12px 14px; box-shadow: var(--shadow);
+}
+.stat-card .lbl { font-size: 12px; color: var(--mute); display: flex; justify-content: space-between; }
+.stat-card b { font-size: 26px; font-weight: 700; display: block; margin-top: 2px; line-height: 1.15; }
+.stat-card.on b { color: var(--on); }
+.stat-card.drop b { color: var(--drop); }
+.stat-card.off b { color: var(--off); }
+.stat-card.tot b { color: var(--accent); }
+
+/* Toolbar */
+.toolbar {
+  display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: center;
+}
+.toolbar input { flex: 1; min-width: 200px; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill {
+  padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  background: var(--panel); border: 1px solid var(--line); color: var(--mute);
+}
+.pill.active { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* Map Section */
+.map-card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
+  margin-bottom: 18px; overflow: hidden; box-shadow: var(--shadow);
+}
+.map-head {
+  padding: 14px; border-bottom: 1px solid var(--line);
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+}
+.map-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.map-thumb {
+  width: 54px; height: 54px; border-radius: 10px; object-fit: cover; flex-shrink: 0;
+  background: var(--panel-2); border: 1px solid var(--line);
+}
+.map-title { font-size: 16px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.map-meta { font-size: 12px; color: var(--mute); margin-top: 2px; display: flex; gap: 8px; flex-wrap: wrap; }
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+  border-radius: 6px; font-size: 12px; font-weight: 500;
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--ink);
+}
+.badge.on { background: var(--on-bg); border-color: transparent; color: var(--on); }
+.badge.drop { background: var(--drop-bg); border-color: transparent; color: var(--drop); }
+.badge.off { background: var(--off-bg); border-color: transparent; color: var(--off); }
+.badge.srv { background: var(--accent-bg); border-color: transparent; color: var(--accent); }
+
+/* Item Strip */
+.items-bar {
+  padding: 10px 14px; border-bottom: 1px solid var(--line);
+  background: var(--panel-2); display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+}
+.item-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 5px;
+  border-radius: 8px; background: var(--panel); border: 1px solid var(--line);
+  font-size: 13px; cursor: pointer;
+}
+.item-chip:hover { border-color: var(--accent); }
+.item-icon {
+  width: 26px; height: 26px; border-radius: 6px; object-fit: cover;
+  background: var(--panel-2); border: 1px solid var(--line); flex-shrink: 0;
+}
+.item-qty { font-weight: 700; color: var(--accent); }
+.item-rate { font-size: 11px; color: var(--mute); }
+
+/* Account Row */
+.acc-row {
+  padding: 12px 14px; border-bottom: 1px solid var(--line);
+  border-left: 4px solid var(--off); cursor: pointer; transition: background 0.12s;
+}
+.acc-row:last-child { border-bottom: 0; }
+.acc-row:hover { background: var(--panel-2); }
+.acc-row.online { border-left-color: var(--on); }
+.acc-row.dropped { border-left-color: var(--drop); }
+
+.acc-main { display: flex; align-items: center; gap: 12px; }
+.avatar-wrap { position: relative; width: 46px; height: 46px; flex-shrink: 0; }
+.avatar {
+  width: 46px; height: 46px; border-radius: 50%; object-fit: cover;
+  background: var(--panel-2); border: 2px solid var(--line);
+}
+.online .avatar { border-color: var(--on); }
+.dropped .avatar { border-color: var(--drop); }
+.st-dot {
+  position: absolute; right: 0; bottom: 0; width: 13px; height: 13px;
+  border-radius: 50%; border: 2px solid var(--panel); background: var(--off);
+}
+.online .st-dot { background: var(--on); }
+.dropped .st-dot { background: var(--drop); }
+
+.acc-body { flex: 1; min-width: 0; }
+.acc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.acc-name { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.acc-uid { font-size: 11px; color: var(--mute); font-weight: 400; }
+.acc-telemetry {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; align-items: center;
+}
+.acc-sub { font-size: 12px; color: var(--mute); margin-top: 4px; }
+
+/* Expanded Details */
+.acc-det {
+  display: none; margin-top: 12px; padding-top: 12px;
+  border-top: 1px dashed var(--line); font-size: 13px;
+}
+.acc-row.open .acc-det { display: block; }
+.det-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px; margin-bottom: 10px;
+}
+.det-box {
+  background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px;
+}
+.det-box small { display: block; color: var(--mute); font-size: 11px; }
+.log-list { display: grid; gap: 5px; margin-top: 6px; }
+.log-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: var(--panel-2); padding: 5px 9px; border-radius: 6px; font-size: 12px;
+}
+.log-left { display: flex; align-items: center; gap: 7px; }
+
+/* Login & Empty */
+.login-box {
+  max-width: 360px; margin: 16vh auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 16px; padding: 24px;
+  box-shadow: var(--shadow); display: grid; gap: 12px; text-align: center;
+}
+.empty {
+  text-align: center; color: var(--mute); padding: 48px 16px;
+  background: var(--panel); border: 1px dashed var(--line); border-radius: var(--r);
+}
 </style>
 </head>
 <body>
 <main id="app"></main>
 <script>
 const $ = document.getElementById("app");
-const L = { online: "ออนไลน์", dropped: "หลุดจากแมพ", offline: "ไม่ได้ออนไลน์" };
-let key = localStorage.getItem("dk") || "", data = null, open = new Set(), timer;
+const L = { online: "ออนไลน์", dropped: "หลุดจากแมพ", offline: "ออฟไลน์" };
 
-const ago = ms => { const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 60) return s + " วิ"; if (s < 3600) return Math.floor(s / 60) + " นาที";
-  if (s < 86400) return Math.floor(s / 3600) + " ชม."; return Math.floor(s / 86400) + " วัน"; };
+// Theme setup
+let theme = localStorage.getItem("am_theme") || "dark";
+document.documentElement.setAttribute("data-theme", theme);
+function toggleTheme() {
+  theme = theme === "dark" ? "light" : "dark";
+  localStorage.setItem("am_theme", theme);
+  document.documentElement.setAttribute("data-theme", theme);
+}
+
+let key = localStorage.getItem("dk") || "";
+let data = null;
+let openSet = new Set();
+let timer = null;
+let searchQuery = "";
+let statusFilter = "all";
+
+// Custom item Image IDs saved locally by user { [itemName]: "123456" }
+let customIcons = JSON.parse(localStorage.getItem("am_icons") || "{}");
+
+// Caches for Roblox thumbnails
+const thumbCache = { user: {}, place: {}, asset: {} };
+const pendingFetch = { user: new Set(), place: new Set(), asset: new Set() };
+
+const FALLBACK_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1e293b"/><circle cx="32" cy="24" r="12" fill="#64748b"/><path d="M12 58c2-12 10-18 20-18s18 6 20 18" fill="#64748b"/></svg>`);
+const FALLBACK_MAP = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0f172a"/><path d="M16 24l16-8 16 8v16l-16 8-16-8z" fill="none" stroke="#38bdf8" stroke-width="3"/><path d="M16 24l16 8 16-8M32 32v16" stroke="#38bdf8" stroke-width="3"/></svg>`);
+const FALLBACK_ITEM = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="8" fill="#1e293b"/><path d="M24 11l11 6v14l-11 6-11-6V17z" fill="#38bdf8" opacity="0.85"/></svg>`);
+
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ago = ms => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return s + " วิ";
+  if (s < 3600) return Math.floor(s / 60) + " นาที";
+  if (s < 86400) return Math.floor(s / 3600) + " ชม.";
+  return Math.floor(s / 86400) + " วัน";
+};
+
+// Parse "ItemName|123456" -> { name, imageId }
+function parseItemKey(rawKey) {
+  const parts = String(rawKey).split("|");
+  const name = parts[0];
+  const idFromScript = parts[1] && /^\d+$/.test(parts[1]) ? parts[1] : "";
+  const imageId = idFromScript || customIcons[name] || "";
+  return { name, imageId };
+}
+
+// Parse telemetry metadata from msg or top-level fields
+function parseTelemetry(a) {
+  const meta = {
+    players: a.players || "",
+    ping: a.ping || "",
+    fps: a.fps || "",
+    exec: a.executor || "",
+    cleanMsg: a.msg || ""
+  };
+  if (typeof a.msg === "string" && a.msg.startsWith("__meta__|")) {
+    meta.cleanMsg = "";
+    a.msg.slice(9).split("|").forEach(pair => {
+      const [k, v] = pair.split("=");
+      if (k === "p") meta.players = v;
+      if (k === "ping") meta.ping = v;
+      if (k === "fps") meta.fps = v;
+      if (k === "exec") meta.exec = v;
+      if (k === "err") meta.cleanMsg = v;
+    });
+  }
+  return meta;
+}
+
+// Fetch Roblox thumbnails in batch with roproxy fallback
+async function fetchThumbBatch(type, ids) {
+  const cleanIds = ids.filter(id => id && /^\d+$/.test(String(id)) && !thumbCache[type][id] && !pendingFetch[type].has(String(id)));
+  if (!cleanIds.length) return;
+  cleanIds.forEach(id => pendingFetch[type].add(String(id)));
+
+  const pathMap = {
+    user: `/v1/users/avatar-headshot?userIds=${cleanIds.join(",")}&size=150x150&format=Png&isCircular=false`,
+    place: `/v1/places/game-icons?placeIds=${cleanIds.join(",")}&returnPolicy=PlaceHolder&size=150x150&format=Png&isCircular=false`,
+    asset: `/v1/assets?assetIds=${cleanIds.join(",")}&returnPolicy=PlaceHolder&size=150x150&format=Png`
+  };
+
+  let json = null;
+  for (const host of ["https://thumbnails.roblox.com", "https://thumbnails.roproxy.com"]) {
+    try {
+      const res = await fetch(host + pathMap[type]);
+      if (res.ok) { json = await res.json(); break; }
+    } catch (_) {}
+  }
+
+  cleanIds.forEach(id => pendingFetch[type].delete(String(id)));
+  if (json && Array.isArray(json.data)) {
+    let updated = false;
+    json.data.forEach(entry => {
+      if (entry.targetId && entry.imageUrl) {
+        thumbCache[type][String(entry.targetId)] = entry.imageUrl;
+        updated = true;
+      }
+    });
+    if (updated && data) render();
+  }
+}
+
+function setItemIconPrompt(itemName, currentId) {
+  const input = prompt(`ใส่เลข Roblox Image ID สำหรับ "${itemName}"\n(เช่น 123456789 หรือเว้นว่างเพื่อลบ):`, currentId || "");
+  if (input === null) return;
+  const digits = input.replace(/\D/g, "");
+  if (digits) customIcons[itemName] = digits;
+  else delete customIcons[itemName];
+  localStorage.setItem("am_icons", JSON.stringify(customIcons));
+  if (data) render();
+}
 
 function loginView(err) {
-  $.innerHTML = `<div class="login"><h1>Account Monitor</h1>
-  <input id="k" type="password" placeholder="Dashboard key" autofocus>
-  <button id="go">เข้าสู่ระบบ</button><div class="sub">${err || ""}</div></div>`;
-  const go = () => { key = document.getElementById("k").value; localStorage.setItem("dk", key); load(); };
+  $.innerHTML = `
+  <div class="login-box">
+    <div class="logo" style="margin:0 auto">AM</div>
+    <h1 style="font-size:22px">Account Monitor</h1>
+    <div style="font-size:13px;color:var(--mute)">กรอก Dashboard Key เพื่อเข้าดูสถานะบัญชี</div>
+    <input id="k" type="password" placeholder="Dashboard Key" autofocus>
+    <button id="go" class="primary" style="justify-content:center;padding:10px">เข้าสู่ระบบ</button>
+    <div style="font-size:13px;color:var(--danger)">${esc(err || "")}</div>
+  </div>`;
+  const go = () => {
+    key = document.getElementById("k").value.trim();
+    localStorage.setItem("dk", key);
+    load();
+  };
   document.getElementById("go").onclick = go;
   document.getElementById("k").onkeydown = e => e.key === "Enter" && go();
 }
@@ -68,54 +371,327 @@ function loginView(err) {
 async function load() {
   try {
     const r = await fetch("/api/data", { headers: { "x-dash-key": key } });
-    if (r.status === 401) { clearInterval(timer); return loginView("คีย์ไม่ถูกต้อง"); }
-    data = await r.json(); render();
-    clearInterval(timer); timer = setInterval(load, 5000);
-  } catch (e) { if (!data) loginView("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้"); }
+    if (r.status === 401) {
+      clearInterval(timer);
+      return loginView("คีย์ไม่ถูกต้อง กรุณาลองใหม่");
+    }
+    data = await r.json();
+    render();
+    clearInterval(timer);
+    timer = setInterval(load, 5000);
+  } catch (e) {
+    if (!data) loginView("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
+  }
 }
 
 function render() {
-  const accs = data.accounts.sort((a, b) => a.user.localeCompare(b.user));
-  const c = { online: 0, dropped: 0, offline: 0 };
-  accs.forEach(a => c[a.status]++);
-  const maps = {};
-  accs.forEach(a => (maps[a.placeId || "-"] ||= []).push(a));
+  const allAccs = (data.accounts || []).sort((a, b) => {
+    const rank = { online: 0, dropped: 1, offline: 2 };
+    return (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.user.localeCompare(b.user);
+  });
 
-  let h = `<header><h1>Account Monitor</h1><button onclick="localStorage.removeItem('dk');location.reload()">ออกจากระบบ</button></header>
-  <div class="sum"><div class="on"><b>${c.online}</b><span>ออนไลน์</span></div>
-  <div class="drop"><b>${c.dropped}</b><span>หลุดจากแมพ</span></div>
-  <div class="off"><b>${c.offline}</b><span>ไม่ได้ออนไลน์</span></div></div>`;
-  if (!accs.length) h += `<div class="empty">ยังไม่มีบัญชีส่งข้อมูลเข้ามา — รันสคริปในเกมเพื่อเริ่มต้น</div>`;
+  const counts = { online: 0, dropped: 0, offline: 0 };
+  let totalItemsAll = 0;
+
+  const userIds = new Set();
+  const placeIds = new Set();
+  const assetIds = new Set();
+
+  allAccs.forEach(a => {
+    counts[a.status] = (counts[a.status] || 0) + 1;
+    if (a.userId) userIds.add(String(a.userId));
+    if (a.placeId) placeIds.add(String(a.placeId));
+    Object.values(a.items || {}).forEach(mapItems => {
+      Object.entries(mapItems || {}).forEach(([rawK, v]) => {
+        totalItemsAll += Number(v) || 0;
+        const { imageId } = parseItemKey(rawK);
+        if (imageId) assetIds.add(imageId);
+      });
+    });
+    (a.log || []).forEach(l => {
+      const { imageId } = parseItemKey(l.name);
+      if (imageId) assetIds.add(imageId);
+    });
+  });
+
+  fetchThumbBatch("user", [...userIds]);
+  fetchThumbBatch("place", [...placeIds]);
+  fetchThumbBatch("asset", [...assetIds]);
+
+  const q = searchQuery.toLowerCase();
+  const filteredAccs = allAccs.filter(a => {
+    if (statusFilter !== "all" && a.status !== statusFilter) return false;
+    if (!q) return true;
+    const itemNames = Object.keys(a.items?.[a.placeId] || {}).join(" ").toLowerCase();
+    return (
+      (a.user || "").toLowerCase().includes(q) ||
+      (a.game || "").toLowerCase().includes(q) ||
+      (a.script || "").toLowerCase().includes(q) ||
+      itemNames.includes(q)
+    );
+  });
+
+  const maps = {};
+  filteredAccs.forEach(a => (maps[a.placeId || "-"] ||= []).push(a));
+
+  let h = `
+  <header>
+    <div class="brand">
+      <div class="logo">AM</div>
+      <div>
+        <h1>Account Monitor</h1>
+        <div class="sync-sub"><span class="live-dot"></span> อัปเดตอัตโนมัติทุก 5 วิ · ทั้งหมด ${allAccs.length} บัญชี</div>
+      </div>
+    </div>
+    <div class="hdr-actions">
+      <button onclick="toggleTheme()">🌓 สลับธีม</button>
+      <button onclick="localStorage.removeItem('dk');location.reload()">ออกจากระบบ</button>
+    </div>
+  </header>
+
+  <section class="sum-grid">
+    <div class="stat-card on"><div class="lbl"><span>ออนไลน์</span><span>●</span></div><b>${counts.online}</b></div>
+    <div class="stat-card drop"><div class="lbl"><span>หลุดจากแมพ</span><span>▲</span></div><b>${counts.dropped}</b></div>
+    <div class="stat-card off"><div class="lbl"><span>ออฟไลน์</span><span>○</span></div><b>${counts.offline}</b></div>
+    <div class="stat-card tot"><div class="lbl"><span>ไอเทมรวมทั้งหมด</span><span>✦</span></div><b>${totalItemsAll.toLocaleString()}</b></div>
+  </section>
+
+  <div class="toolbar">
+    <input id="searchBox" type="search" placeholder="ค้นหาชื่อตัวละคร, แมพ, สคริปต์ หรือชื่อไอเทม..." value="${esc(searchQuery)}">
+    <div class="filters">
+      <button class="pill ${statusFilter === "all" ? "active" : ""}" data-f="all">ทั้งหมด (${allAccs.length})</button>
+      <button class="pill ${statusFilter === "online" ? "active" : ""}" data-f="online">ออนไลน์ (${counts.online})</button>
+      <button class="pill ${statusFilter === "dropped" ? "active" : ""}" data-f="dropped">หลุด (${counts.dropped})</button>
+      <button class="pill ${statusFilter === "offline" ? "active" : ""}" data-f="offline">ออฟไลน์ (${counts.offline})</button>
+    </div>
+  </div>`;
+
+  if (!filteredAccs.length) {
+    h += `<div class="empty">${allAccs.length ? "ไม่พบบัญชีที่ตรงกับเงื่อนไขการค้นหา" : "ยังไม่มีบัญชีส่งข้อมูลเข้ามา — รันสคริปต์ในเกมเพื่อเริ่มต้น"}</div>`;
+  }
 
   for (const [pid, list] of Object.entries(maps)) {
-    const tot = {};
-    list.forEach(a => Object.entries(a.items?.[pid] || {}).forEach(([k, v]) => tot[k] = (tot[k] || 0) + v));
-    const on = list.filter(a => a.status === "online").length;
-    h += `<section class="map"><h2><span>${esc(list[0].game || "Unknown map")} <small>ID ${esc(pid)} · สคริป ${esc(list[0].script || "-")}</small></span><small>${on}/${list.length} ออนไลน์</small></h2>`;
-    h += `<div class="items">${Object.keys(tot).length ? Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<i>${esc(k)} ×${v}</i>`).join("") : "ยังไม่ได้ไอเทมในแมพนี้"}</div>`;
+    const mapImg = thumbCache.place[String(pid)] || FALLBACK_MAP;
+    const onCount = list.filter(a => a.status === "online").length;
+
+    // Aggregate items by clean item name
+    const totItems = {};
+    list.forEach(a => {
+      Object.entries(a.items?.[pid] || {}).forEach(([rawK, v]) => {
+        const { name, imageId } = parseItemKey(rawK);
+        if (!totItems[name]) totItems[name] = { count: 0, imageId };
+        totItems[name].count += Number(v) || 0;
+        if (imageId && !totItems[name].imageId) totItems[name].imageId = imageId;
+      });
+    });
+
+    const itemEntries = Object.entries(totItems).sort((a, b) => b[1].count - a[1].count);
+
+    h += `
+    <section class="map-card">
+      <div class="map-head">
+        <div class="map-info">
+          <img class="map-thumb" src="${esc(mapImg)}" onerror="this.src='${FALLBACK_MAP}'" alt="Map">
+          <div>
+            <h2 class="map-title">${esc(list[0].game || "Unknown Map")}</h2>
+            <div>
+            <h2 class="map-title">${esc(list[0].game || "Unknown Map")}</h2>
+            <div class="map-meta">
+              <span class="mono">Place ID: ${esc(pid)}</span>
+              <span>·</span>
+              <span>สคริปต์: <b>${esc(list[0].script || "-")}</b></span>
+            </div>
+          </div>
+        </div>
+        <span class="badge ${onCount > 0 ? "on" : "off"}">${onCount}/${list.length} ออนไลน์</span>
+      </div>
+
+      <div class="items-bar">
+        ${itemEntries.length
+          ? itemEntries.map(([name, info]) => {
+              const iconUrl = (info.imageId && thumbCache.asset[info.imageId]) || FALLBACK_ITEM;
+              return `
+              <div class="item-chip" data-icon-item="${esc(name)}" data-icon-id="${esc(info.imageId)}" title="แตะเพื่อตั้งค่า Image ID ของ ${esc(name)}">
+                <img class="item-icon" src="${esc(iconUrl)}" onerror="this.src='${FALLBACK_ITEM}'" alt="">
+                <span>${esc(name)}</span>
+                <span class="item-qty">×${info.count.toLocaleString()}</span>
+                ${info.imageId ? `<span class="item-rate mono">#${esc(info.imageId)}</span>` : ""}
+              </div>`;
+            }).join("")
+          : `<span style="font-size:12px;color:var(--mute)">ยังไม่มีรายการไอเทมในแมพนี้ (แตะที่ชื่อไอเทมเมื่อได้ของเพื่อใส่ Image ID ได้)</span>`
+        }
+      </div>`;
+
     for (const a of list) {
-      const mine = Object.entries(a.items?.[pid] || {});
-      h += `<div class="acc ${a.status} ${open.has(a.user) ? "open" : ""}" tabindex="0" data-u="${esc(a.user)}">
-      <div class="top"><span class="name">${esc(a.user)}</span><span class="st">${L[a.status]}</span></div>
-      <div class="sub">เห็นล่าสุด ${ago(data.now - a.lastSeen)}ที่แล้ว${a.status === "online" ? " · อยู่มา " + ago(data.now - a.since) : ""}${a.status !== "online" && a.msg ? " · " + esc(a.msg) : ""}</div>
-      <div class="det">
-        <div>ไอเทมที่ได้: ${mine.length ? mine.map(([k, v]) => `${esc(k)} ×${v}`).join(", ") : "-"}</div>
-        ${(a.log || []).slice(0, 8).map(l => `<div class="sub">${ago(data.now - l.t)}ที่แล้ว · ${esc(l.name)} +${l.amt}</div>`).join("")}
-        <div style="margin-top:6px"><button data-del="${esc(a.user)}">ลบบัญชีนี้</button></div>
-      </div></div>`;
+      const avUrl = (a.userId && thumbCache.user[String(a.userId)]) || FALLBACK_AVATAR;
+      const tele = parseTelemetry(a);
+      const isOpen = openSet.has(a.user);
+      const onlineHours = a.status === "online" && a.since ? Math.max((data.now - a.since) / 3600000, 1 / 60) : 0;
+
+      // Aggregate this account's items
+      const myItems = {};
+      Object.entries(a.items?.[pid] || {}).forEach(([rawK, v]) => {
+        const { name, imageId } = parseItemKey(rawK);
+        if (!myItems[name]) myItems[name] = { count: 0, imageId };
+        myItems[name].count += Number(v) || 0;
+        if (imageId && !myItems[name].imageId) myItems[name].imageId = imageId;
+      });
+      const myItemList = Object.entries(myItems).sort((x, y) => y[1].count - x[1].count);
+
+      h += `
+      <div class="acc-row ${a.status} ${isOpen ? "open" : ""}" data-u="${esc(a.user)}">
+        <div class="acc-main">
+          <div class="avatar-wrap">
+            <img class="avatar" src="${esc(avUrl)}" onerror="this.src='${FALLBACK_AVATAR}'" alt="${esc(a.user)}">
+            <span class="st-dot"></span>
+          </div>
+          <div class="acc-body">
+            <div class="acc-top">
+              <div class="acc-name">
+                <span>${esc(a.user)}</span>
+                ${a.userId ? `<span class="acc-uid mono">#${esc(a.userId)}</span>` : ""}
+              </div>
+              <span class="badge ${a.status === "online" ? "on" : a.status === "dropped" ? "drop" : "off"}">${L[a.status] || a.status}</span>
+            </div>
+
+            <div class="acc-telemetry">
+              ${tele.players ? `<span class="badge srv">👥 คนในเซิร์ฟ ${esc(tele.players)}</span>` : ""}
+              ${tele.ping ? `<span class="badge">📶 ${esc(tele.ping)} ms</span>` : ""}
+              ${tele.fps ? `<span class="badge">⚡ ${esc(tele.fps)} FPS</span>` : ""}
+              ${tele.exec ? `<span class="badge">🛠️ ${esc(tele.exec)}</span>` : ""}
+              <span class="badge">📦 ${myItemList.reduce((s, [, x]) => s + x.count, 0).toLocaleString()} ชิ้น</span>
+            </div>
+
+            <div class="acc-sub">
+              อัปเดตล่าสุด ${ago(data.now - a.lastSeen)}ที่แล้ว
+              ${a.status === "online" && a.since ? ` · ออนไลน์มาแล้ว <b>${ago(data.now - a.since)}</b>` : ""}
+              ${a.status !== "online" && tele.cleanMsg ? ` · <span style="color:var(--drop)">${esc(tele.cleanMsg)}</span>` : ""}
+            </div>
+          </div>
+        </div>
+
+        <div class="acc-det">
+          <div class="det-grid">
+            <div class="det-box">
+              <small>Server Job ID</small>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:2px">
+                <span class="mono" style="font-size:12px;overflow:hidden;text-overflow:ellipsis">${esc(a.jobId || "-")}</span>
+                ${a.jobId ? `<button class="sm" data-copy="${esc(a.jobId)}">คัดลอก</button>` : ""}
+              </div>
+            </div>
+            <div class="det-box">
+              <small>สคริปต์ที่รันอยู่</small>
+              <div style="font-weight:600;margin-top:2px">${esc(a.script || "-")}</div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:8px">
+            <div style="font-weight:600;margin-bottom:6px">ไอเทมที่ได้ในแมพนี้ (แตะไอเทมเพื่อตั้ง Image ID)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${myItemList.length
+                ? myItemList.map(([name, info]) => {
+                    const iconUrl = (info.imageId && thumbCache.asset[info.imageId]) || FALLBACK_ITEM;
+                    const perHr = onlineHours > 0 ? Math.round(info.count / onlineHours) : 0;
+                    return `
+                    <div class="item-chip" data-icon-item="${esc(name)}" data-icon-id="${esc(info.imageId)}">
+                      <img class="item-icon" src="${esc(iconUrl)}" onerror="this.src='${FALLBACK_ITEM}'" alt="">
+                      <span>${esc(name)}</span>
+                      <span class="item-qty">×${info.count.toLocaleString()}</span>
+                      ${perHr > 0 ? `<span class="item-rate">(~${perHr.toLocaleString()}/ชม.)</span>` : ""}
+                    </div>`;
+                  }).join("")
+                : `<span style="color:var(--mute);font-size:12px">ยังไม่มีไอเทม</span>`
+              }
+            </div>
+          </div>
+
+          ${(a.log || []).length ? `
+          <div style="margin-top:10px">
+            <div style="font-weight:600;margin-bottom:4px">ประวัติล่าสุด</div>
+            <div class="log-list">
+              ${(a.log || []).slice(0, 8).map(l => {
+                const { name, imageId } = parseItemKey(l.name);
+                const iconUrl = (imageId && thumbCache.asset[imageId]) || FALLBACK_ITEM;
+                return `
+                <div class="log-item">
+                  <div class="log-left">
+                    <img class="item-icon" style="width:20px;height:20px" src="${esc(iconUrl)}" onerror="this.src='${FALLBACK_ITEM}'" alt="">
+                    <span>${esc(name)}</span>
+                    <b style="color:var(--on)">+${Number(l.amt).toLocaleString()}</b>
+                  </div>
+                  <span style="color:var(--mute)">${ago(data.now - l.t)}ที่แล้ว</span>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>` : ""}
+
+          <div style="margin-top:12px;display:flex;justify-content:flex-end">
+            <button class="sm danger" data-del="${esc(a.user)}">ลบบัญชีนี้ออกจากหน้าเว็บ</button>
+          </div>
+        </div>
+      </div>`;
     }
     h += `</section>`;
   }
+
   $.innerHTML = h;
-  $.querySelectorAll(".acc").forEach(el => {
-    const t = () => { const u = el.dataset.u; open.has(u) ? open.delete(u) : open.add(u); el.classList.toggle("open"); };
-    el.onclick = e => { if (!e.target.dataset.del) t(); };
-    el.onkeydown = e => (e.key === "Enter" || e.key === " ") && e.target === el && (e.preventDefault(), t());
+
+  // Bind search & filter events
+  const sb = document.getElementById("searchBox");
+  if (sb) {
+    sb.oninput = e => {
+      searchQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const nb = document.getElementById("searchBox");
+      if (nb) { nb.focus(); nb.setSelectionRange(pos, pos); }
+    };
+  }
+  $.querySelectorAll("[data-f]").forEach(btn => {
+    btn.onclick = () => { statusFilter = btn.dataset.f; render(); };
   });
-  $.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
-    if (!confirm("ลบ " + b.dataset.del + " ออกจากรายการ?")) return;
-    await fetch("/api/data?user=" + encodeURIComponent(b.dataset.del), { method: "DELETE", headers: { "x-dash-key": key } });
-    load();
+
+  // Bind item Image ID setter
+  $.querySelectorAll("[data-icon-item]").forEach(el => {
+    el.onclick = e => {
+      e.stopPropagation();
+      setItemIconPrompt(el.dataset.iconItem, el.dataset.iconId);
+    };
+  });
+
+  // Bind copy JobId
+  $.querySelectorAll("[data-copy]").forEach(btn => {
+    btn.onclick = async e => {
+      e.stopPropagation();
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        btn.textContent = "คัดลอกแล้ว!";
+        setTimeout(() => btn.textContent = "คัดลอก", 1500);
+      } catch (_) {}
+    };
+  });
+
+  // Bind expand/collapse row
+  $.querySelectorAll(".acc-row").forEach(el => {
+    el.onclick = e => {
+      if (e.target.closest("button") || e.target.closest("[data-icon-item]")) return;
+      const u = el.dataset.u;
+      openSet.has(u) ? openSet.delete(u) : openSet.add(u);
+      el.classList.toggle("open");
+    };
+  });
+
+  // Bind delete account
+  $.querySelectorAll("[data-del]").forEach(b => {
+    b.onclick = async e => {
+      e.stopPropagation();
+      if (!confirm("ลบ " + b.dataset.del + " ออกจากรายการ?")) return;
+      await fetch("/api/data?user=" + encodeURIComponent(b.dataset.del), {
+        method: "DELETE",
+        headers: { "x-dash-key": key }
+      });
+      load();
+    };
   });
 }
 
