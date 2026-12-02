@@ -69,7 +69,7 @@ h1 { font-size: 20px; margin: 0; line-height: 1.2; }
 .sync-sub { font-size: 12px; color: var(--mute); display: flex; align-items: center; gap: 6px; }
 .live-dot {
   width: 7px; height: 7px; border-radius: 50%; background: var(--on);
-  display: inline-block; animation: pulse 1.8s infinite;
+  display: inline-block; animation: pulse 1.4s infinite;
 }
 @keyframes pulse { 50% { opacity: 0.25; } }
 .hdr-actions { display: flex; gap: 8px; align-items: center; }
@@ -240,17 +240,19 @@ function toggleTheme() {
 
 let key = localStorage.getItem("dk") || "";
 let data = null;
+let serverOffset = 0;
 let lastSig = "";
 let openSet = new Set();
-let timer = null;
+let pollTimer = null;
+let clockTimer = null;
 let searchQuery = "";
 let statusFilter = "all";
 
 let customIcons = JSON.parse(localStorage.getItem("am_icons") || "{}");
 
-// แคชรูปภาพถาวรในเครื่อง (กันรูปหายและไม่ต้องโหลดใหม่ทุกครั้ง)
-const CACHE_KEY = "am_thumbs_v3";
-const CACHE_TTL = 24 * 3600 * 1000;
+// แคชรูปภาพถาวร 7 วัน (กันรูปหาย)
+const CACHE_KEY = "am_thumbs_v4";
+const CACHE_TTL = 7 * 24 * 3600 * 1000;
 let thumbStore = (() => {
   try {
     const raw = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
@@ -265,7 +267,7 @@ function saveThumbCache() {
 }
 
 const pendingFetch = { user: new Set(), place: new Set(), asset: new Set() };
-const retryCount = { user: {}, place: {}, asset: {} };
+const failCount = { user: {}, place: {}, asset: {} };
 
 const FALLBACK_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1e293b"/><circle cx="32" cy="24" r="12" fill="#64748b"/><path d="M12 58c2-12 10-18 20-18s18 6 20 18" fill="#64748b"/></svg>`);
 const FALLBACK_MAP = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0f172a"/><path d="M16 24l16-8 16 8v16l-16 8-16-8z" fill="none" stroke="#38bdf8" stroke-width="3"/><path d="M16 24l16 8 16-8M32 32v16" stroke="#38bdf8" stroke-width="3"/></svg>`);
@@ -288,38 +290,56 @@ function parseItemKey(rawKey) {
   return { name, imageId };
 }
 
-function parseTelemetry(a) {
-  const meta = {
+// อ่านค่า Telemetry จากทั้ง a.script (คงอยู่ตลอด) และ a.msg (สำรอง)
+function parseAccountInfo(a) {
+  const info = {
+    cleanScript: a.script || "-",
     players: a.players || "",
     ping: a.ping || "",
     fps: a.fps || "",
     exec: a.executor || "",
     mapIcon: a.mapIcon || "",
-    cleanMsg: a.msg || ""
+    cleanMsg: ""
   };
-  if (typeof a.msg === "string" && a.msg.startsWith("__meta__|")) {
-    meta.cleanMsg = "";
-    a.msg.slice(9).split("|").forEach(pair => {
+
+  if (typeof a.script === "string" && a.script.includes("||")) {
+    const [sName, rawMeta] = a.script.split("||");
+    info.cleanScript = sName || "-";
+    (rawMeta || "").split("|").forEach(pair => {
       const [k, v] = pair.split("=");
-      if (k === "p") meta.players = v;
-      if (k === "ping") meta.ping = v;
-      if (k === "fps") meta.fps = v;
-      if (k === "exec") meta.exec = v;
-      if (k === "micon") meta.mapIcon = v;
-      if (k === "err") meta.cleanMsg = v;
+      if (k === "p" && v) info.players = v;
+      if (k === "ping" && v) info.ping = v;
+      if (k === "fps" && v) info.fps = v;
+      if (k === "exec" && v) info.exec = v;
+      if (k === "micon" && v) info.mapIcon = v;
     });
   }
-  return meta;
+
+  if (typeof a.msg === "string" && a.msg.startsWith("__meta__|")) {
+    a.msg.slice(9).split("|").forEach(pair => {
+      const [k, v] = pair.split("=");
+      if (k === "p" && v) info.players = v;
+      if (k === "ping" && v) info.ping = v;
+      if (k === "fps" && v) info.fps = v;
+      if (k === "exec" && v) info.exec = v;
+      if (k === "micon" && v) info.mapIcon = v;
+      if (k === "err" && v) info.cleanMsg = v;
+    });
+  } else if (a.msg) {
+    info.cleanMsg = a.msg;
+  }
+
+  return info;
 }
 
-// ดึงรูปผ่าน roproxy โดยตรง (ไม่ติด CORS ทำให้โหลดเร็วขึ้นมาก)
+// ดึงรูปจาก roproxy พร้อมระบบรอ Pending ของ Roblox อัตโนมัติ
 async function fetchThumbBatch(type, ids) {
   const cleanIds = ids.filter(id => {
     const k = String(id);
     if (!k || !/^\d+$/.test(k) || Number(k) <= 0) return false;
     if (thumbStore[type][k]) return false;
     if (pendingFetch[type].has(k)) return false;
-    if ((retryCount[type][k] || 0) >= 4) return false;
+    if ((failCount[type][k] || 0) >= 6) return false;
     return true;
   });
   if (!cleanIds.length) return;
@@ -334,47 +354,56 @@ async function fetchThumbBatch(type, ids) {
   let json = null;
   try {
     const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 5000);
+    const tid = setTimeout(() => ctrl.abort(), 6000);
     const res = await fetch("https://thumbnails.roproxy.com" + pathMap[type], { signal: ctrl.signal });
     clearTimeout(tid);
     if (res.ok) json = await res.json();
   } catch (_) {}
 
+  const needRetrySoon = [];
+  const returnedMap = {};
+  if (json && Array.isArray(json.data)) {
+    json.data.forEach(entry => {
+      returnedMap[String(entry.targetId)] = entry;
+    });
+  }
+
+  let updated = false;
   cleanIds.forEach(id => {
     const k = String(id);
     pendingFetch[type].delete(k);
-    retryCount[type][k] = (retryCount[type][k] || 0) + 1;
+    const entry = returnedMap[k];
+
+    if (entry && entry.imageUrl && entry.state === "Completed") {
+      thumbStore[type][k] = entry.imageUrl;
+      delete failCount[type][k];
+      updated = true;
+    } else if (entry && entry.state === "Pending") {
+      // Roblox กำลังเรนเดอร์รูป รอ 2.5 วิแล้วดึงซ้ำ (ไม่นับเป็น Error)
+      needRetrySoon.push(k);
+    } else {
+      failCount[type][k] = (failCount[type][k] || 0) + 1;
+    }
   });
 
-  if (json && Array.isArray(json.data)) {
-    let updated = false;
-    json.data.forEach(entry => {
-      const k = String(entry.targetId || "");
-      if (k && entry.imageUrl && entry.state === "Completed") {
-        thumbStore[type][k] = entry.imageUrl;
-        updated = true;
-      }
-    });
-    if (updated) {
-      saveThumbCache();
-      if (data) render(true);
-    }
+  if (updated) {
+    saveThumbCache();
+    if (data) render(true);
+  }
+  if (needRetrySoon.length) {
+    setTimeout(() => fetchThumbBatch(type, needRetrySoon), 2500);
   }
 }
 
-// หากรูป CDN มีปัญหาให้โหลดใหม่จากแคชแทนการลบทิ้ง
 function handleImgErr(el, type, id, fallback) {
-  if (el.dataset.retried) {
-    el.src = fallback;
-    return;
-  }
-  el.dataset.retried = "1";
-  if (type && id && thumbStore[type][id]) {
+  el.onerror = null;
+  el.src = fallback;
+  if (type && id && thumbStore[type][id] && !el.dataset.retried) {
+    el.dataset.retried = "1";
     delete thumbStore[type][id];
     saveThumbCache();
-    fetchThumbBatch(type, [id]);
+    setTimeout(() => fetchThumbBatch(type, [id]), 1500);
   }
-  el.src = fallback;
 }
 
 function setItemIconPrompt(itemName, currentId) {
@@ -385,6 +414,16 @@ function setItemIconPrompt(itemName, currentId) {
   else delete customIcons[itemName];
   localStorage.setItem("am_icons", JSON.stringify(customIcons));
   if (data) render(true);
+}
+
+// อัปเดตเวลาวินาทีแบบ Real-time โดยไม่แตะต้องแท็ก <img>
+function updateLiveClocks() {
+  if (!data) return;
+  const now = Date.now() + serverOffset;
+  document.querySelectorAll("[data-ts]").forEach(el => {
+    const ts = Number(el.dataset.ts);
+    if (ts > 0) el.textContent = ago(now - ts);
+  });
 }
 
 function loginView(err) {
@@ -410,13 +449,20 @@ async function load() {
   try {
     const r = await fetch("/api/data", { headers: { "x-dash-key": key } });
     if (r.status === 401) {
-      clearInterval(timer);
+      clearInterval(pollTimer);
+      clearInterval(clockTimer);
       return loginView("คีย์ไม่ถูกต้อง กรุณาลองใหม่");
     }
     data = await r.json();
+    if (data && data.now) {
+      serverOffset = data.now - Date.now();
+    }
     render(false);
-    clearInterval(timer);
-    timer = setInterval(load, 5000);
+    clearInterval(pollTimer);
+    pollTimer = setInterval(load, 3000); // ดึงข้อมูลทุก 3 วินาที
+    if (!clockTimer) {
+      clockTimer = setInterval(updateLiveClocks, 1000);
+    }
   } catch (e) {
     if (!data) loginView("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
   }
@@ -424,8 +470,8 @@ async function load() {
 
 function render(force) {
   const sig = JSON.stringify(data.accounts || []);
-  // หากข้อมูลบัญชีไม่เปลี่ยนแปลง ให้ข้ามการสร้าง HTML ใหม่ทั้งหน้า (กันรูปกระพริบหรือหาย)
   if (!force && sig === lastSig) {
+    updateLiveClocks();
     return;
   }
   lastSig = sig;
@@ -446,8 +492,8 @@ function render(force) {
     counts[a.status] = (counts[a.status] || 0) + 1;
     if (a.userId) userIds.add(String(a.userId));
     if (a.placeId) placeIds.add(String(a.placeId));
-    const tele = parseTelemetry(a);
-    if (tele.mapIcon) assetIds.add(String(tele.mapIcon));
+    const info = parseAccountInfo(a);
+    if (info.mapIcon) assetIds.add(String(info.mapIcon));
 
     Object.values(a.items || {}).forEach(mapItems => {
       Object.entries(mapItems || {}).forEach(([rawK, v]) => {
@@ -470,11 +516,12 @@ function render(force) {
   const filteredAccs = allAccs.filter(a => {
     if (statusFilter !== "all" && a.status !== statusFilter) return false;
     if (!q) return true;
+    const info = parseAccountInfo(a);
     const itemNames = Object.keys(a.items?.[a.placeId] || {}).join(" ").toLowerCase();
     return (
       (a.user || "").toLowerCase().includes(q) ||
       (a.game || "").toLowerCase().includes(q) ||
-      (a.script || "").toLowerCase().includes(q) ||
+      info.cleanScript.toLowerCase().includes(q) ||
       itemNames.includes(q)
     );
   });
@@ -487,8 +534,8 @@ function render(force) {
     <div class="brand">
       <div class="logo">AM</div>
       <div>
-        <h1>Account Monitor</h1>
-        <div class="sync-sub"><span class="live-dot"></span> อัปเดตอัตโนมัติทุก 5 วิ · ทั้งหมด ${allAccs.length} บัญชี</div>
+       <h1>Account Monitor</h1>
+        <div class="sync-sub"><span class="live-dot"></span> Real-time (รีเฟรชทุก 3 วิ) · ทั้งหมด ${allAccs.length} บัญชี</div>
       </div>
     </div>
     <div class="hdr-actions">
@@ -520,13 +567,19 @@ function render(force) {
 
   for (const [pid, list] of Object.entries(maps)) {
     let fallbackAssetId = "";
+    let displayScript = "-";
     for (const acc of list) {
-      const mIcon = parseTelemetry(acc).mapIcon;
-      if (mIcon) { fallbackAssetId = mIcon; break; }
+      const inf = parseAccountInfo(acc);
+      if (inf.mapIcon && !fallbackAssetId) fallbackAssetId = inf.mapIcon;
+      if (inf.cleanScript && inf.cleanScript !== "-" && displayScript === "-") displayScript = inf.cleanScript;
     }
-    const mapImg = thumbStore.place[String(pid)]
-      || (fallbackAssetId && thumbStore.asset[String(fallbackAssetId)])
+
+    // ใช้รูปจาก micon ของเกม หรือ place icon (อันไหนโหลดเสร็จก่อนใช้ทันทีและไม่หาย)
+    const mapImg = (fallbackAssetId && thumbStore.asset[String(fallbackAssetId)])
+      || thumbStore.place[String(pid)]
       || FALLBACK_MAP;
+    const mapThumbType = (fallbackAssetId && thumbStore.asset[String(fallbackAssetId)]) ? "asset" : "place";
+    const mapThumbId = mapThumbType === "asset" ? fallbackAssetId : pid;
 
     const onCount = list.filter(a => a.status === "online").length;
 
@@ -546,13 +599,13 @@ function render(force) {
     <section class="map-card">
       <div class="map-head">
         <div class="map-info">
-          <img class="map-thumb" referrerpolicy="no-referrer" src="${esc(mapImg)}" onerror="handleImgErr(this,'place','${esc(pid)}','${FALLBACK_MAP}')" alt="Map">
+          <img class="map-thumb" referrerpolicy="no-referrer" src="${esc(mapImg)}" onerror="handleImgErr(this,'${mapThumbType}','${esc(mapThumbId)}','${FALLBACK_MAP}')" alt="Map">
           <div>
             <h2 class="map-title">${esc(list[0].game || "Unknown Map")}</h2>
             <div class="map-meta">
               <span class="mono">Place ID: ${esc(pid)}</span>
               <span>·</span>
-              <span>สคริปต์: <b>${esc(list[0].script || "-")}</b></span>
+              <span>สคริปต์: <b>${esc(displayScript)}</b></span>
             </div>
           </div>
         </div>
@@ -577,7 +630,7 @@ function render(force) {
 
     for (const a of list) {
       const avUrl = (a.userId && thumbStore.user[String(a.userId)]) || FALLBACK_AVATAR;
-      const tele = parseTelemetry(a);
+      const info = parseAccountInfo(a);
       const isOpen = openSet.has(a.user);
       const onlineHours = a.status === "online" && a.since ? Math.max((data.now - a.since) / 3600000, 1 / 60) : 0;
 
@@ -607,17 +660,17 @@ function render(force) {
             </div>
 
             <div class="acc-telemetry">
-              ${tele.players ? `<span class="badge srv">👥 คนในเซิร์ฟ ${esc(tele.players)}</span>` : ""}
-              ${tele.ping ? `<span class="badge">📶 ${esc(tele.ping)} ms</span>` : ""}
-              ${tele.fps ? `<span class="badge">⚡ ${esc(tele.fps)} FPS</span>` : ""}
-              ${tele.exec ? `<span class="badge">🛠️ ${esc(tele.exec)}</span>` : ""}
+              ${info.players ? `<span class="badge srv">👥 คนในเซิร์ฟ ${esc(info.players)}</span>` : ""}
+              ${info.ping ? `<span class="badge">📶 ${esc(info.ping)} ms</span>` : ""}
+              ${info.fps ? `<span class="badge">⚡ ${esc(info.fps)} FPS</span>` : ""}
+              ${info.exec ? `<span class="badge">🛠️ ${esc(info.exec)}</span>` : ""}
               <span class="badge">📦 ${myItemList.reduce((s, [, x]) => s + x.count, 0).toLocaleString()} ชิ้น</span>
             </div>
 
             <div class="acc-sub">
-              อัปเดตล่าสุด ${ago(data.now - a.lastSeen)}ที่แล้ว
-              ${a.status === "online" && a.since ? ` · ออนไลน์มาแล้ว <b>${ago(data.now - a.since)}</b>` : ""}
-              ${a.status !== "online" && tele.cleanMsg ? ` · <span style="color:var(--drop)">${esc(tele.cleanMsg)}</span>` : ""}
+              อัปเดตล่าสุด <span data-ts="${a.lastSeen}">${ago(data.now - a.lastSeen)}</span>ที่แล้ว
+              ${a.status === "online" && a.since ? ` · ออนไลน์มาแล้ว <b data-ts="${a.since}">${ago(data.now - a.since)}</b>` : ""}
+              ${a.status !== "online" && info.cleanMsg ? ` · <span style="color:var(--drop)">${esc(info.cleanMsg)}</span>` : ""}
             </div>
           </div>
         </div>
@@ -633,7 +686,7 @@ function render(force) {
             </div>
             <div class="det-box">
               <small>สคริปต์ที่รันอยู่</small>
-              <div style="font-weight:600;margin-top:2px">${esc(a.script || "-")}</div>
+              <div style="font-weight:600;margin-top:2px">${esc(info.cleanScript)}</div>
             </div>
           </div>
 
@@ -641,14 +694,14 @@ function render(force) {
             <div style="font-weight:600;margin-bottom:6px">ไอเทมที่ได้ในแมพนี้ (แตะไอเทมเพื่อตั้ง Image ID)</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${myItemList.length
-                ? myItemList.map(([name, info]) => {
-                    const iconUrl = (info.imageId && thumbStore.asset[info.imageId]) || FALLBACK_ITEM;
-                    const perHr = onlineHours > 0 ? Math.round(info.count / onlineHours) : 0;
+                ? myItemList.map(([name, itemInfo]) => {
+                    const iconUrl = (itemInfo.imageId && thumbStore.asset[itemInfo.imageId]) || FALLBACK_ITEM;
+                    const perHr = onlineHours > 0 ? Math.round(itemInfo.count / onlineHours) : 0;
                     return `
-                    <div class="item-chip" data-icon-item="${esc(name)}" data-icon-id="${esc(info.imageId)}">
-                      <img class="item-icon" referrerpolicy="no-referrer" src="${esc(iconUrl)}" onerror="handleImgErr(this,'asset','${esc(info.imageId)}','${FALLBACK_ITEM}')" alt="">
+                    <div class="item-chip" data-icon-item="${esc(name)}" data-icon-id="${esc(itemInfo.imageId)}">
+                      <img class="item-icon" referrerpolicy="no-referrer" src="${esc(iconUrl)}" onerror="handleImgErr(this,'asset','${esc(itemInfo.imageId)}','${FALLBACK_ITEM}')" alt="">
                       <span>${esc(name)}</span>
-                      <span class="item-qty">×${info.count.toLocaleString()}</span>
+                      <span class="item-qty">×${itemInfo.count.toLocaleString()}</span>
                       ${perHr > 0 ? `<span class="item-rate">(~${perHr.toLocaleString()}/ชม.)</span>` : ""}
                     </div>`;
                   }).join("")
@@ -671,7 +724,7 @@ function render(force) {
                     <span>${esc(name)}</span>
                     <b style="color:var(--on)">+${Number(l.amt).toLocaleString()}</b>
                   </div>
-                  <span style="color:var(--mute)">${ago(data.now - l.t)}ที่แล้ว</span>
+                  <span style="color:var(--mute)"><span data-ts="${l.t}">${ago(data.now - l.t)}</span>ที่แล้ว</span>
                 </div>`;
               }).join("")}
             </div>
