@@ -131,7 +131,7 @@ input:focus { border-color: var(--accent); }
 }
 .map-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .map-thumb {
-  width: 54px; height: 54px; border-radius: 10px; object-fit: cover; flex-shrink: 0;
+  width: 56px; height: 56px; border-radius: 10px; object-fit: cover; flex-shrink: 0;
   background: var(--panel-2); border: 1px solid var(--line);
 }
 .map-title { font-size: 16px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -238,7 +238,6 @@ input:focus { border-color: var(--accent); }
 const $ = document.getElementById("app");
 const L = { online: "ออนไลน์", dropped: "หลุดจากแมพ", offline: "ออฟไลน์" };
 
-// Theme setup
 let theme = localStorage.getItem("am_theme") || "dark";
 document.documentElement.setAttribute("data-theme", theme);
 function toggleTheme() {
@@ -254,10 +253,8 @@ let timer = null;
 let searchQuery = "";
 let statusFilter = "all";
 
-// Custom item Image IDs saved locally by user { [itemName]: "123456" }
 let customIcons = JSON.parse(localStorage.getItem("am_icons") || "{}");
 
-// Caches for Roblox thumbnails
 const thumbCache = { user: {}, place: {}, asset: {} };
 const pendingFetch = { user: new Set(), place: new Set(), asset: new Set() };
 
@@ -274,7 +271,6 @@ const ago = ms => {
   return Math.floor(s / 86400) + " วัน";
 };
 
-// Parse "ItemName|123456" -> { name, imageId }
 function parseItemKey(rawKey) {
   const parts = String(rawKey).split("|");
   const name = parts[0];
@@ -283,13 +279,13 @@ function parseItemKey(rawKey) {
   return { name, imageId };
 }
 
-// Parse telemetry metadata from msg or top-level fields
 function parseTelemetry(a) {
   const meta = {
     players: a.players || "",
     ping: a.ping || "",
     fps: a.fps || "",
     exec: a.executor || "",
+    mapIcon: a.mapIcon || "",
     cleanMsg: a.msg || ""
   };
   if (typeof a.msg === "string" && a.msg.startsWith("__meta__|")) {
@@ -300,21 +296,22 @@ function parseTelemetry(a) {
       if (k === "ping") meta.ping = v;
       if (k === "fps") meta.fps = v;
       if (k === "exec") meta.exec = v;
+      if (k === "micon") meta.mapIcon = v;
       if (k === "err") meta.cleanMsg = v;
     });
   }
   return meta;
 }
 
-// Fetch Roblox thumbnails in batch with roproxy fallback
 async function fetchThumbBatch(type, ids) {
-  const cleanIds = ids.filter(id => id && /^\d+$/.test(String(id)) && !thumbCache[type][id] && !pendingFetch[type].has(String(id)));
+  const cleanIds = ids.filter(id => id && /^\d+$/.test(String(id)) && Number(id) > 0 && !thumbCache[type][id] && !pendingFetch[type].has(String(id)));
   if (!cleanIds.length) return;
   cleanIds.forEach(id => pendingFetch[type].add(String(id)));
 
+  // ใช้ size=256x256 สำหรับ place (API ของ game-icons รองรับเฉพาะ 50x50, 128x128, 256x256, 512x512)
   const pathMap = {
     user: `/v1/users/avatar-headshot?userIds=${cleanIds.join(",")}&size=150x150&format=Png&isCircular=false`,
-    place: `/v1/places/game-icons?placeIds=${cleanIds.join(",")}&returnPolicy=PlaceHolder&size=150x150&format=Png&isCircular=false`,
+    place: `/v1/places/game-icons?placeIds=${cleanIds.join(",")}&returnPolicy=PlaceHolder&size=256x256&format=Png`,
     asset: `/v1/assets?assetIds=${cleanIds.join(",")}&returnPolicy=PlaceHolder&size=150x150&format=Png`
   };
 
@@ -322,7 +319,13 @@ async function fetchThumbBatch(type, ids) {
   for (const host of ["https://thumbnails.roblox.com", "https://thumbnails.roproxy.com"]) {
     try {
       const res = await fetch(host + pathMap[type]);
-      if (res.ok) { json = await res.json(); break; }
+      if (res.ok) {
+        const parsed = await res.json();
+        if (parsed && Array.isArray(parsed.data) && parsed.data.length) {
+          json = parsed;
+          break;
+        }
+      }
     } catch (_) {}
   }
 
@@ -401,6 +404,9 @@ function render() {
     counts[a.status] = (counts[a.status] || 0) + 1;
     if (a.userId) userIds.add(String(a.userId));
     if (a.placeId) placeIds.add(String(a.placeId));
+    const tele = parseTelemetry(a);
+    if (tele.mapIcon) assetIds.add(String(tele.mapIcon));
+
     Object.values(a.items || {}).forEach(mapItems => {
       Object.entries(mapItems || {}).forEach(([rawK, v]) => {
         totalItemsAll += Number(v) || 0;
@@ -471,10 +477,17 @@ function render() {
   }
 
   for (const [pid, list] of Object.entries(maps)) {
-    const mapImg = thumbCache.place[String(pid)] || FALLBACK_MAP;
+    let fallbackAssetId = "";
+    for (const acc of list) {
+      const mIcon = parseTelemetry(acc).mapIcon;
+      if (mIcon) { fallbackAssetId = mIcon; break; }
+    }
+    const mapImg = thumbCache.place[String(pid)]
+      || (fallbackAssetId && thumbCache.asset[String(fallbackAssetId)])
+      || FALLBACK_MAP;
+
     const onCount = list.filter(a => a.status === "online").length;
 
-    // Aggregate items by clean item name
     const totItems = {};
     list.forEach(a => {
       Object.entries(a.items?.[pid] || {}).forEach(([rawK, v]) => {
@@ -493,8 +506,6 @@ function render() {
         <div class="map-info">
           <img class="map-thumb" src="${esc(mapImg)}" onerror="this.src='${FALLBACK_MAP}'" alt="Map">
           <div>
-            <h2 class="map-title">${esc(list[0].game || "Unknown Map")}</h2>
-            <div>
             <h2 class="map-title">${esc(list[0].game || "Unknown Map")}</h2>
             <div class="map-meta">
               <span class="mono">Place ID: ${esc(pid)}</span>
@@ -518,7 +529,7 @@ function render() {
                 ${info.imageId ? `<span class="item-rate mono">#${esc(info.imageId)}</span>` : ""}
               </div>`;
             }).join("")
-          : `<span style="font-size:12px;color:var(--mute)">ยังไม่มีรายการไอเทมในแมพนี้ (แตะที่ชื่อไอเทมเมื่อได้ของเพื่อใส่ Image ID ได้)</span>`
+          : `<span style="font-size:12px;color:var(--mute)">ยังไม่มีรายการไอเทมในแมพนี้</span>`
         }
       </div>`;
 
@@ -528,7 +539,6 @@ function render() {
       const isOpen = openSet.has(a.user);
       const onlineHours = a.status === "online" && a.since ? Math.max((data.now - a.since) / 3600000, 1 / 60) : 0;
 
-      // Aggregate this account's items
       const myItems = {};
       Object.entries(a.items?.[pid] || {}).forEach(([rawK, v]) => {
         const { name, imageId } = parseItemKey(rawK);
@@ -636,7 +646,6 @@ function render() {
 
   $.innerHTML = h;
 
-  // Bind search & filter events
   const sb = document.getElementById("searchBox");
   if (sb) {
     sb.oninput = e => {
@@ -651,7 +660,6 @@ function render() {
     btn.onclick = () => { statusFilter = btn.dataset.f; render(); };
   });
 
-  // Bind item Image ID setter
   $.querySelectorAll("[data-icon-item]").forEach(el => {
     el.onclick = e => {
       e.stopPropagation();
@@ -659,7 +667,6 @@ function render() {
     };
   });
 
-  // Bind copy JobId
   $.querySelectorAll("[data-copy]").forEach(btn => {
     btn.onclick = async e => {
       e.stopPropagation();
@@ -671,7 +678,6 @@ function render() {
     };
   });
 
-  // Bind expand/collapse row
   $.querySelectorAll(".acc-row").forEach(el => {
     el.onclick = e => {
       if (e.target.closest("button") || e.target.closest("[data-icon-item]")) return;
@@ -681,7 +687,6 @@ function render() {
     };
   });
 
-  // Bind delete account
   $.querySelectorAll("[data-del]").forEach(b => {
     b.onclick = async e => {
       e.stopPropagation();
