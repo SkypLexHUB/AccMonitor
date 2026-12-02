@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8edef;--panel:#f8fafb;--ink:#14232b;--mute:#667780;--line:#ccd5d9;
+--on:#13946a;--drop:#d48a00;--off:#8795a0;--r:6px}
+@media(prefers-color-scheme:dark){:root{--bg:#0f171b;--panel:#172329;--ink:#e6eef1;--mute:#8aa0aa;--line:#2a3b43;--on:#35c795;--drop:#f0a81c;--off:#6f8794}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 14px 60px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+h1{font-size:22px;margin:0}
+.sum{display:flex;gap:22px;margin:14px 0 6px}
+.sum b{font-size:30px;font-weight:700;display:block;line-height:1.1}
+.sum span{color:var(--mute);font-size:13px}
+.sum .on b{color:var(--on)}.sum .drop b{color:var(--drop)}.sum .off b{color:var(--off)}
+.map{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-top:16px;overflow:hidden}
+.map>h2{font-size:16px;margin:0;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.map small{color:var(--mute);font-weight:400}
+.items{padding:8px 14px;border-bottom:1px solid var(--line);color:var(--mute);font-size:13px}
+.items i{font-style:normal;color:var(--ink);margin-right:12px;white-space:nowrap}
+.acc{border-left:5px solid var(--off);border-bottom:1px solid var(--line);padding:10px 14px;cursor:pointer}
+.acc:last-child{border-bottom:0}
+.acc.online{border-left-color:var(--on)}.acc.dropped{border-left-color:var(--drop)}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.name{font-weight:500}
+.st{font-size:13px;font-weight:500}
+.online .st{color:var(--on)}.dropped .st{color:var(--drop)}.offline .st{color:var(--off)}
+.online .st::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--on);margin-right:6px;animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.online .st::before{animation:none}}
+.sub{color:var(--mute);font-size:13px}
+.det{display:none;margin-top:8px;font-size:13px}
+.acc.open .det{display:block}
+.det div{padding:2px 0}
+button{font:inherit;background:none;border:1px solid var(--line);color:var(--ink);border-radius:var(--r);padding:4px 10px;cursor:pointer}
+button:focus-visible,.acc:focus-visible,input:focus-visible{outline:2px solid var(--on);outline-offset:2px}
+.login{max-width:320px;margin:20vh auto;display:grid;gap:10px}
+input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--ink)}
+.empty{color:var(--mute);padding:40px 0;text-align:center}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const $ = document.getElementById("app");
+const L = { online: "ออนไลน์", dropped: "หลุดจากแมพ", offline: "ไม่ได้ออนไลน์" };
+let key = localStorage.getItem("dk") || "", data = null, open = new Set(), timer;
+
+const ago = ms => { const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return s + " วิ"; if (s < 3600) return Math.floor(s / 60) + " นาที";
+  if (s < 86400) return Math.floor(s / 3600) + " ชม."; return Math.floor(s / 86400) + " วัน"; };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function loginView(err) {
+  $.innerHTML = `<div class="login"><h1>Account Monitor</h1>
+  <input id="k" type="password" placeholder="Dashboard key" autofocus>
+  <button id="go">เข้าสู่ระบบ</button><div class="sub">${err || ""}</div></div>`;
+  const go = () => { key = document.getElementById("k").value; localStorage.setItem("dk", key); load(); };
+  document.getElementById("go").onclick = go;
+  document.getElementById("k").onkeydown = e => e.key === "Enter" && go();
+}
+
+async function load() {
+  try {
+    const r = await fetch("/api/data", { headers: { "x-dash-key": key } });
+    if (r.status === 401) { clearInterval(timer); return loginView("คีย์ไม่ถูกต้อง"); }
+    data = await r.json(); render();
+    clearInterval(timer); timer = setInterval(load, 5000);
+  } catch (e) { if (!data) loginView("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้"); }
+}
+
+function render() {
+  const accs = data.accounts.sort((a, b) => a.user.localeCompare(b.user));
+  const c = { online: 0, dropped: 0, offline: 0 };
+  accs.forEach(a => c[a.status]++);
+  const maps = {};
+  accs.forEach(a => (maps[a.placeId || "-"] ||= []).push(a));
+
+  let h = `<header><h1>Account Monitor</h1><button onclick="localStorage.removeItem('dk');location.reload()">ออกจากระบบ</button></header>
+  <div class="sum"><div class="on"><b>${c.online}</b><span>ออนไลน์</span></div>
+  <div class="drop"><b>${c.dropped}</b><span>หลุดจากแมพ</span></div>
+  <div class="off"><b>${c.offline}</b><span>ไม่ได้ออนไลน์</span></div></div>`;
+  if (!accs.length) h += `<div class="empty">ยังไม่มีบัญชีส่งข้อมูลเข้ามา — รันสคริปในเกมเพื่อเริ่มต้น</div>`;
+
+  for (const [pid, list] of Object.entries(maps)) {
+    const tot = {};
+    list.forEach(a => Object.entries(a.items?.[pid] || {}).forEach(([k, v]) => tot[k] = (tot[k] || 0) + v));
+    const on = list.filter(a => a.status === "online").length;
+    h += `<section class="map"><h2><span>${esc(list[0].game || "Unknown map")} <small>ID ${esc(pid)} · สคริป ${esc(list[0].script || "-")}</small></span><small>${on}/${list.length} ออนไลน์</small></h2>`;
+    h += `<div class="items">${Object.keys(tot).length ? Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<i>${esc(k)} ×${v}</i>`).join("") : "ยังไม่ได้ไอเทมในแมพนี้"}</div>`;
+    for (const a of list) {
+      const mine = Object.entries(a.items?.[pid] || {});
+      h += `<div class="acc ${a.status} ${open.has(a.user) ? "open" : ""}" tabindex="0" data-u="${esc(a.user)}">
+      <div class="top"><span class="name">${esc(a.user)}</span><span class="st">${L[a.status]}</span></div>
+      <div class="sub">เห็นล่าสุด ${ago(data.now - a.lastSeen)}ที่แล้ว${a.status === "online" ? " · อยู่มา " + ago(data.now - a.since) : ""}${a.status !== "online" && a.msg ? " · " + esc(a.msg) : ""}</div>
+      <div class="det">
+        <div>ไอเทมที่ได้: ${mine.length ? mine.map(([k, v]) => `${esc(k)} ×${v}`).join(", ") : "-"}</div>
+        ${(a.log || []).slice(0, 8).map(l => `<div class="sub">${ago(data.now - l.t)}ที่แล้ว · ${esc(l.name)} +${l.amt}</div>`).join("")}
+        <div style="margin-top:6px"><button data-del="${esc(a.user)}">ลบบัญชีนี้</button></div>
+      </div></div>`;
+    }
+    h += `</section>`;
+  }
+  $.innerHTML = h;
+  $.querySelectorAll(".acc").forEach(el => {
+    const t = () => { const u = el.dataset.u; open.has(u) ? open.delete(u) : open.add(u); el.classList.toggle("open"); };
+    el.onclick = e => { if (!e.target.dataset.del) t(); };
+    el.onkeydown = e => (e.key === "Enter" || e.key === " ") && e.target === el && (e.preventDefault(), t());
+  });
+  $.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (!confirm("ลบ " + b.dataset.del + " ออกจากรายการ?")) return;
+    await fetch("/api/data?user=" + encodeURIComponent(b.dataset.del), { method: "DELETE", headers: { "x-dash-key": key } });
+    load();
+  });
+}
+
+key ? load() : loginView();
+</script>
+</body>
+</html>
