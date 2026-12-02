@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>Account Monitor</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -53,7 +54,6 @@ body {
 .mono { font-family: "JetBrains Mono", monospace; }
 main { max-width: 960px; margin: 0 auto; padding: 18px 14px 72px; }
 
-/* Header */
 header {
   display: flex; justify-content: space-between; align-items: center;
   gap: 12px; flex-wrap: wrap; margin-bottom: 18px;
@@ -74,7 +74,6 @@ h1 { font-size: 20px; margin: 0; line-height: 1.2; }
 @keyframes pulse { 50% { opacity: 0.25; } }
 .hdr-actions { display: flex; gap: 8px; align-items: center; }
 
-/* Buttons & Inputs */
 button {
   font: inherit; background: var(--panel); border: 1px solid var(--line);
   color: var(--ink); border-radius: 8px; padding: 6px 12px; cursor: pointer;
@@ -91,7 +90,6 @@ input {
 }
 input:focus { border-color: var(--accent); }
 
-/* Summary Grid */
 .sum-grid {
   display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px;
 }
@@ -107,7 +105,6 @@ input:focus { border-color: var(--accent); }
 .stat-card.off b { color: var(--off); }
 .stat-card.tot b { color: var(--accent); }
 
-/* Toolbar */
 .toolbar {
   display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: center;
 }
@@ -119,7 +116,6 @@ input:focus { border-color: var(--accent); }
 }
 .pill.active { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
-/* Map Section */
 .map-card {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
   margin-bottom: 18px; overflow: hidden; box-shadow: var(--shadow);
@@ -146,7 +142,6 @@ input:focus { border-color: var(--accent); }
 .badge.off { background: var(--off-bg); border-color: transparent; color: var(--off); }
 .badge.srv { background: var(--accent-bg); border-color: transparent; color: var(--accent); }
 
-/* Item Strip */
 .items-bar {
   padding: 10px 14px; border-bottom: 1px solid var(--line);
   background: var(--panel-2); display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
@@ -164,7 +159,6 @@ input:focus { border-color: var(--accent); }
 .item-qty { font-weight: 700; color: var(--accent); }
 .item-rate { font-size: 11px; color: var(--mute); }
 
-/* Account Row */
 .acc-row {
   padding: 12px 14px; border-bottom: 1px solid var(--line);
   border-left: 4px solid var(--off); cursor: pointer; transition: background 0.12s;
@@ -198,7 +192,6 @@ input:focus { border-color: var(--accent); }
 }
 .acc-sub { font-size: 12px; color: var(--mute); margin-top: 4px; }
 
-/* Expanded Details */
 .acc-det {
   display: none; margin-top: 12px; padding-top: 12px;
   border-top: 1px dashed var(--line); font-size: 13px;
@@ -220,7 +213,6 @@ input:focus { border-color: var(--accent); }
 }
 .log-left { display: flex; align-items: center; gap: 7px; }
 
-/* Login & Empty */
 .login-box {
   max-width: 360px; margin: 16vh auto; background: var(--panel);
   border: 1px solid var(--line); border-radius: 16px; padding: 24px;
@@ -248,6 +240,7 @@ function toggleTheme() {
 
 let key = localStorage.getItem("dk") || "";
 let data = null;
+let lastSig = "";
 let openSet = new Set();
 let timer = null;
 let searchQuery = "";
@@ -255,8 +248,24 @@ let statusFilter = "all";
 
 let customIcons = JSON.parse(localStorage.getItem("am_icons") || "{}");
 
-const thumbCache = { user: {}, place: {}, asset: {} };
+// แคชรูปภาพถาวรในเครื่อง (กันรูปหายและไม่ต้องโหลดใหม่ทุกครั้ง)
+const CACHE_KEY = "am_thumbs_v3";
+const CACHE_TTL = 24 * 3600 * 1000;
+let thumbStore = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+    if (raw.exp && raw.exp > Date.now() && raw.data) return raw.data;
+  } catch (_) {}
+  return { user: {}, place: {}, asset: {} };
+})();
+function saveThumbCache() {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ exp: Date.now() + CACHE_TTL, data: thumbStore }));
+  } catch (_) {}
+}
+
 const pendingFetch = { user: new Set(), place: new Set(), asset: new Set() };
+const retryCount = { user: {}, place: {}, asset: {} };
 
 const FALLBACK_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1e293b"/><circle cx="32" cy="24" r="12" fill="#64748b"/><path d="M12 58c2-12 10-18 20-18s18 6 20 18" fill="#64748b"/></svg>`);
 const FALLBACK_MAP = "data:image/svg+xml;utf8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0f172a"/><path d="M16 24l16-8 16 8v16l-16 8-16-8z" fill="none" stroke="#38bdf8" stroke-width="3"/><path d="M16 24l16 8 16-8M32 32v16" stroke="#38bdf8" stroke-width="3"/></svg>`);
@@ -275,7 +284,7 @@ function parseItemKey(rawKey) {
   const parts = String(rawKey).split("|");
   const name = parts[0];
   const idFromScript = parts[1] && /^\d+$/.test(parts[1]) ? parts[1] : "";
-  const imageId = idFromScript || customIcons[name] || "";
+  const imageId = customIcons[name] || idFromScript || "";
   return { name, imageId };
 }
 
@@ -303,12 +312,19 @@ function parseTelemetry(a) {
   return meta;
 }
 
+// ดึงรูปผ่าน roproxy โดยตรง (ไม่ติด CORS ทำให้โหลดเร็วขึ้นมาก)
 async function fetchThumbBatch(type, ids) {
-  const cleanIds = ids.filter(id => id && /^\d+$/.test(String(id)) && Number(id) > 0 && !thumbCache[type][id] && !pendingFetch[type].has(String(id)));
+  const cleanIds = ids.filter(id => {
+    const k = String(id);
+    if (!k || !/^\d+$/.test(k) || Number(k) <= 0) return false;
+    if (thumbStore[type][k]) return false;
+    if (pendingFetch[type].has(k)) return false;
+    if ((retryCount[type][k] || 0) >= 4) return false;
+    return true;
+  });
   if (!cleanIds.length) return;
   cleanIds.forEach(id => pendingFetch[type].add(String(id)));
 
-  // ใช้ size=256x256 สำหรับ place (API ของ game-icons รองรับเฉพาะ 50x50, 128x128, 256x256, 512x512)
   const pathMap = {
     user: `/v1/users/avatar-headshot?userIds=${cleanIds.join(",")}&size=150x150&format=Png&isCircular=false`,
     place: `/v1/places/game-icons?placeIds=${cleanIds.join(",")}&returnPolicy=PlaceHolder&size=256x256&format=Png`,
@@ -316,40 +332,59 @@ async function fetchThumbBatch(type, ids) {
   };
 
   let json = null;
-  for (const host of ["https://thumbnails.roblox.com", "https://thumbnails.roproxy.com"]) {
-    try {
-      const res = await fetch(host + pathMap[type]);
-      if (res.ok) {
-        const parsed = await res.json();
-        if (parsed && Array.isArray(parsed.data) && parsed.data.length) {
-          json = parsed;
-          break;
-        }
-      }
-    } catch (_) {}
-  }
+  try {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch("https://thumbnails.roproxy.com" + pathMap[type], { signal: ctrl.signal });
+    clearTimeout(tid);
+    if (res.ok) json = await res.json();
+  } catch (_) {}
 
-  cleanIds.forEach(id => pendingFetch[type].delete(String(id)));
+  cleanIds.forEach(id => {
+    const k = String(id);
+    pendingFetch[type].delete(k);
+    retryCount[type][k] = (retryCount[type][k] || 0) + 1;
+  });
+
   if (json && Array.isArray(json.data)) {
     let updated = false;
     json.data.forEach(entry => {
-      if (entry.targetId && entry.imageUrl) {
-        thumbCache[type][String(entry.targetId)] = entry.imageUrl;
+      const k = String(entry.targetId || "");
+      if (k && entry.imageUrl && entry.state === "Completed") {
+        thumbStore[type][k] = entry.imageUrl;
         updated = true;
       }
     });
-    if (updated && data) render();
+    if (updated) {
+      saveThumbCache();
+      if (data) render(true);
+    }
   }
 }
 
+// หากรูป CDN มีปัญหาให้โหลดใหม่จากแคชแทนการลบทิ้ง
+function handleImgErr(el, type, id, fallback) {
+  if (el.dataset.retried) {
+    el.src = fallback;
+    return;
+  }
+  el.dataset.retried = "1";
+  if (type && id && thumbStore[type][id]) {
+    delete thumbStore[type][id];
+    saveThumbCache();
+    fetchThumbBatch(type, [id]);
+  }
+  el.src = fallback;
+}
+
 function setItemIconPrompt(itemName, currentId) {
-  const input = prompt(`ใส่เลข Roblox Image ID สำหรับ "${itemName}"\n(เช่น 123456789 หรือเว้นว่างเพื่อลบ):`, currentId || "");
+  const input = prompt(`ใส่เลข Roblox Image ID สำหรับ "${itemName}"\n(เช่น 123456789 หรือเว้นว่างเพื่อใช้ค่าอัตโนมัติ):`, currentId || "");
   if (input === null) return;
   const digits = input.replace(/\D/g, "");
   if (digits) customIcons[itemName] = digits;
   else delete customIcons[itemName];
   localStorage.setItem("am_icons", JSON.stringify(customIcons));
-  if (data) render();
+  if (data) render(true);
 }
 
 function loginView(err) {
@@ -379,7 +414,7 @@ async function load() {
       return loginView("คีย์ไม่ถูกต้อง กรุณาลองใหม่");
     }
     data = await r.json();
-    render();
+    render(false);
     clearInterval(timer);
     timer = setInterval(load, 5000);
   } catch (e) {
@@ -387,7 +422,14 @@ async function load() {
   }
 }
 
-function render() {
+function render(force) {
+  const sig = JSON.stringify(data.accounts || []);
+  // หากข้อมูลบัญชีไม่เปลี่ยนแปลง ให้ข้ามการสร้าง HTML ใหม่ทั้งหน้า (กันรูปกระพริบหรือหาย)
+  if (!force && sig === lastSig) {
+    return;
+  }
+  lastSig = sig;
+
   const allAccs = (data.accounts || []).sort((a, b) => {
     const rank = { online: 0, dropped: 1, offline: 2 };
     return (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.user.localeCompare(b.user);
@@ -482,8 +524,8 @@ function render() {
       const mIcon = parseTelemetry(acc).mapIcon;
       if (mIcon) { fallbackAssetId = mIcon; break; }
     }
-    const mapImg = thumbCache.place[String(pid)]
-      || (fallbackAssetId && thumbCache.asset[String(fallbackAssetId)])
+    const mapImg = thumbStore.place[String(pid)]
+      || (fallbackAssetId && thumbStore.asset[String(fallbackAssetId)])
       || FALLBACK_MAP;
 
     const onCount = list.filter(a => a.status === "online").length;
@@ -504,7 +546,7 @@ function render() {
     <section class="map-card">
       <div class="map-head">
         <div class="map-info">
-          <img class="map-thumb" src="${esc(mapImg)}" onerror="this.src='${FALLBACK_MAP}'" alt="Map">
+          <img class="map-thumb" referrerpolicy="no-referrer" src="${esc(mapImg)}" onerror="handleImgErr(this,'place','${esc(pid)}','${FALLBACK_MAP}')" alt="Map">
           <div>
             <h2 class="map-title">${esc(list[0].game || "Unknown Map")}</h2>
             <div class="map-meta">
@@ -520,10 +562,10 @@ function render() {
       <div class="items-bar">
         ${itemEntries.length
           ? itemEntries.map(([name, info]) => {
-              const iconUrl = (info.imageId && thumbCache.asset[info.imageId]) || FALLBACK_ITEM;
+              const iconUrl = (info.imageId && thumbStore.asset[info.imageId]) || FALLBACK_ITEM;
               return `
               <div class="item-chip" data-icon-item="${esc(name)}" data-icon-id="${esc(info.imageId)}" title="แตะเพื่อตั้งค่า Image ID ของ ${esc(name)}">
-                <img class="item-icon" src="${esc(iconUrl)}" onerror="this.src='${FALLBACK_ITEM}'" alt="">
+                <img class="item-icon" referrerpolicy="no-referrer" src="${esc(iconUrl)}" onerror="handleImgErr(this,'asset','${esc(info.imageId)}','${FALLBACK_ITEM}')" alt="">
                 <span>${esc(name)}</span>
                 <span class="item-qty">×${info.count.toLocaleString()}</span>
                 ${info.imageId ? `<span class="item-rate mono">#${esc(info.imageId)}</span>` : ""}
@@ -534,7 +576,7 @@ function render() {
       </div>`;
 
     for (const a of list) {
-      const avUrl = (a.userId && thumbCache.user[String(a.userId)]) || FALLBACK_AVATAR;
+      const avUrl = (a.userId && thumbStore.user[String(a.userId)]) || FALLBACK_AVATAR;
       const tele = parseTelemetry(a);
       const isOpen = openSet.has(a.user);
       const onlineHours = a.status === "online" && a.since ? Math.max((data.now - a.since) / 3600000, 1 / 60) : 0;
@@ -552,7 +594,7 @@ function render() {
       <div class="acc-row ${a.status} ${isOpen ? "open" : ""}" data-u="${esc(a.user)}">
         <div class="acc-main">
           <div class="avatar-wrap">
-            <img class="avatar" src="${esc(avUrl)}" onerror="this.src='${FALLBACK_AVATAR}'" alt="${esc(a.user)}">
+            <img class="avatar" referrerpolicy="no-referrer" src="${esc(avUrl)}" onerror="handleImgErr(this,'user','${esc(a.userId)}','${FALLBACK_AVATAR}')" alt="${esc(a.user)}">
             <span class="st-dot"></span>
           </div>
           <div class="acc-body">
@@ -600,11 +642,11 @@ function render() {
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               ${myItemList.length
                 ? myItemList.map(([name, info]) => {
-                    const iconUrl = (info.imageId && thumbCache.asset[info.imageId]) || FALLBACK_ITEM;
+                    const iconUrl = (info.imageId && thumbStore.asset[info.imageId]) || FALLBACK_ITEM;
                     const perHr = onlineHours > 0 ? Math.round(info.count / onlineHours) : 0;
                     return `
                     <div class="item-chip" data-icon-item="${esc(name)}" data-icon-id="${esc(info.imageId)}">
-                      <img class="item-icon" src="${esc(iconUrl)}" onerror="this.src='${FALLBACK_ITEM}'" alt="">
+                      <img class="item-icon" referrerpolicy="no-referrer" src="${esc(iconUrl)}" onerror="handleImgErr(this,'asset','${esc(info.imageId)}','${FALLBACK_ITEM}')" alt="">
                       <span>${esc(name)}</span>
                       <span class="item-qty">×${info.count.toLocaleString()}</span>
                       ${perHr > 0 ? `<span class="item-rate">(~${perHr.toLocaleString()}/ชม.)</span>` : ""}
@@ -621,11 +663,11 @@ function render() {
             <div class="log-list">
               ${(a.log || []).slice(0, 8).map(l => {
                 const { name, imageId } = parseItemKey(l.name);
-                const iconUrl = (imageId && thumbCache.asset[imageId]) || FALLBACK_ITEM;
+                const iconUrl = (imageId && thumbStore.asset[imageId]) || FALLBACK_ITEM;
                 return `
                 <div class="log-item">
                   <div class="log-left">
-                    <img class="item-icon" style="width:20px;height:20px" src="${esc(iconUrl)}" onerror="this.src='${FALLBACK_ITEM}'" alt="">
+                    <img class="item-icon" referrerpolicy="no-referrer" style="width:20px;height:20px" src="${esc(iconUrl)}" onerror="handleImgErr(this,'asset','${esc(imageId)}','${FALLBACK_ITEM}')" alt="">
                     <span>${esc(name)}</span>
                     <b style="color:var(--on)">+${Number(l.amt).toLocaleString()}</b>
                   </div>
@@ -651,13 +693,13 @@ function render() {
     sb.oninput = e => {
       searchQuery = e.target.value;
       const pos = e.target.selectionStart;
-      render();
+      render(true);
       const nb = document.getElementById("searchBox");
       if (nb) { nb.focus(); nb.setSelectionRange(pos, pos); }
     };
   }
   $.querySelectorAll("[data-f]").forEach(btn => {
-    btn.onclick = () => { statusFilter = btn.dataset.f; render(); };
+    btn.onclick = () => { statusFilter = btn.dataset.f; render(true); };
   });
 
   $.querySelectorAll("[data-icon-item]").forEach(el => {
