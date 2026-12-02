@@ -1,0 +1,56 @@
+name: Auto Unzip Files
+
+on:
+  push:
+    paths:
+      - '**.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract zip and organize folders
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          shopt -s globstar nullglob dotglob
+          found=0
+
+          for zipfile in **/*.zip; do
+            [ -f "$zipfile" ] || continue
+            found=1
+            dir=$(dirname "$zipfile")
+            tmp_dir=$(mktemp -d)
+
+            unzip -o "$zipfile" -d "$tmp_dir"
+            rm -rf "$tmp_dir/__MACOSX"
+
+            # หากข้างในมีโฟลเดอร์ครอบอยู่ชั้นเดียว (เช่น acc-monitor/) ให้ย้ายไส้ในออกมา
+            entries=("$tmp_dir"/*)
+            if [ ${#entries[@]} -eq 1 ] && [ -d "${entries[0]}" ]; then
+              inner=("${entries[0]}"/*)
+              [ ${#inner[@]} -gt 0 ] && cp -rf "${entries[0]}"/* "$dir"/
+            elif [ ${#entries[@]} -gt 0 ]; then
+              cp -rf "$tmp_dir"/* "$dir"/
+            fi
+
+            rm -rf "$tmp_dir"
+            rm -f "$zipfile"
+          done
+
+          if [ "$found" -eq 1 ]; then
+            git add -A
+            if ! git diff --staged --quiet; then
+              git commit -m "Extract zip archive contents"
+              git push
+            fi
+          fi
+          
